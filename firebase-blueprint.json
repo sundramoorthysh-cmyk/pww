@@ -1,0 +1,74 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Registered Virtual Laboratory user profile stored with an auto-generated Firestore document ID.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Matches the auto-generated Firestore document ID.",
+          "minLength": 10,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "User full name.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Normalized lowercase email address.",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "occupation": {
+          "type": "string",
+          "description": "Academic or laboratory occupation (Student, Faculty, Research Scholar, Lab Technician, or custom Other value).",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp recorded at registration."
+        }
+      },
+      "required": ["userId", "fullName", "email", "occupation", "createdAt"]
+    },
+    "EmailIndex": {
+      "title": "EmailIndex",
+      "description": "Hashed email uniqueness lock preventing duplicate registrations without storing raw email addresses in document IDs or exposing a listable user directory.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "References the corresponding document ID in the users collection.",
+          "minLength": 10,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp recorded when the email claim was created."
+        }
+      },
+      "required": ["userId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Stores Virtual Laboratory registered user profiles. Supports create (with strict schema, server timestamp, and atomic emailIndex lock) and single-document get by ID. List, update, and delete are denied to prevent enumeration and unintentional overwrites."
+    },
+    "/emailIndex/{emailHash}": {
+      "schema": { "$ref": "#/entities/EmailIndex" },
+      "description": "SHA-256 hex key mapping a normalized email address to its registered userId. Enables returning-user lookup by exact email and enforces uniqueness atomically. List, update, and delete are strictly denied."
+    }
+  }
+}

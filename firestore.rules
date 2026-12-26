@@ -1,0 +1,92 @@
+rules_version = '2';
+
+// Virtual Laboratory Firestore Security Rules
+// Note: Implements the requested password-free entry registration
+// (Full Name, Email ID, Occupation) without requiring a password screen.
+// Safeguards:
+//  - Default-deny catch-all on every unmatched path.
+//  - Zero enumeration: allow list is false on users and emailIndex.
+//  - Immutable records: allow update and delete are false.
+//  - Strict schema validation (exact key allowlist, bounds, regex, server timestamp).
+//  - Atomic SHA-256 emailIndex lock prevents duplicate email registrations.
+// For production apps handling sensitive or private records, enable Firebase
+// Authentication and restrict access to request.auth != null && request.auth.uid == userId.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 10
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailHash(hash) {
+      return hash is string
+        && hash.size() == 64
+        && hash.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 5
+        && email.size() <= 160
+        && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidUser(data, docId) {
+      return data.keys().hasAll(['userId', 'fullName', 'email', 'occupation', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'fullName', 'email', 'occupation', 'createdAt'])
+        && data.userId is string
+        && data.userId == docId
+        && data.fullName is string
+        && data.fullName.size() >= 2
+        && data.fullName.size() <= 100
+        && isValidEmail(data.email)
+        && data.occupation is string
+        && data.occupation.size() >= 2
+        && data.occupation.size() <= 80
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function isValidEmailIndex(data) {
+      return data.keys().hasAll(['userId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'createdAt'])
+        && isValidId(data.userId)
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    // Registered user profiles (create + exact-ID get only; no list/update/delete)
+    match /users/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isValidUser(incoming(), userId);
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // SHA-256 normalized email uniqueness index (create + exact-hash get only)
+    match /emailIndex/{emailHash} {
+      allow get: if isValidEmailHash(emailHash);
+      allow list: if false;
+      allow create: if isValidEmailHash(emailHash)
+        && isValidEmailIndex(incoming())
+        && existsAfter(/databases/$(database)/documents/users/$(incoming().userId))
+        && getAfter(/databases/$(database)/documents/users/$(incoming().userId)).data.userId == incoming().userId;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

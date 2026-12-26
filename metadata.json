@@ -1,0 +1,6 @@
+{
+  "name": "Virtual Laboratory",
+  "description": "Interactive academic Virtual Laboratory with Firebase-backed user registration, session management, real-time physics and chemistry simulations, observation tables, graphs, reports, CSV export, and viva questions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
